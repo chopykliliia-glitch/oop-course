@@ -3,6 +3,7 @@ using ClinicApp;
 using ClinicApp.Enums;
 using ClinicApp.Interfaces;
 using ClinicApp.Models;
+using ClinicApp.Extensions;
 using ClinicApp.Managers;
 using ClinicApp.Utils;
 using ClinicApp.Comparators;
@@ -192,6 +193,7 @@ while (true)
     Console.WriteLine("║  9. Плани лікування — рефлексія, атрибути    ║");
     Console.WriteLine("║ 10. Файли          — лог, звіти, імпорт      ║");
     Console.WriteLine("║ 11. Звіти          — групи, топи, виручка    ║");
+    Console.WriteLine("║ 12. Фільтри        — Func, Action, Pipeline  ║");
     Console.WriteLine("║  0. Вийти                                    ║");
     Console.WriteLine("╚══════════════════════════════════════════════╝");
     Console.Write("Оберіть розділ: ");
@@ -241,6 +243,10 @@ while (true)
     else if (choice == "11")
     {
         ReportsMenu(clinic);
+    }
+    else if (choice == "12")
+    {
+        FunctionalMenu(clinic);
     }
     else if (choice == "0")
     {
@@ -1760,6 +1766,146 @@ static void ReportsMenu(Clinic clinic)
                         $"{months[i].Total.ToString("F2")} грн");
                 }
             }
+        }
+        else if (choice == "0")
+        {
+            break;
+        }
+        else
+        {
+            Console.WriteLine("Невірний вибір.");
+        }
+    }
+}
+static void FunctionalMenu(Clinic clinic)
+{
+    while (true)
+    {
+        Console.WriteLine();
+        Console.WriteLine("── Фільтри ─────────────────────");
+        Console.WriteLine("  1. Неоплачені прийоми і сума");
+        Console.WriteLine("  2. Майбутні записи дорожчі за N грн");
+        Console.WriteLine("  3. Повнолітні пацієнти");
+        Console.WriteLine("  4. Лікарі з хоч одним записом");
+        Console.WriteLine("  5. Термінові і майбутні");
+        Console.WriteLine("  6. Термінові або прострочені");
+        Console.WriteLine("  7. Дві дії над кожним записом");
+        Console.WriteLine("  8. Пайплайн: фільтр → дія");
+        Console.WriteLine("  0. Назад");
+        Console.Write("Оберіть: ");
+
+        string choice = Console.ReadLine()!;
+
+        if (choice == "1")
+        {
+            Appointment[] unpaid =
+                clinic.Appointments.GetAll().Unpaid().ToArray();
+
+            clinic.Appointments.DisplayList(unpaid);
+
+            Console.WriteLine(
+                $"Загальна сума: {unpaid.TotalCost().ToString("F2")} грн");
+        }
+        else if (choice == "2")
+        {
+            Console.Write("Поріг, грн: ");
+
+            if (!decimal.TryParse(
+                    Console.ReadLine(),
+                    NumberStyles.Number,
+                    CultureInfo.InvariantCulture,
+                    out decimal threshold) || threshold < 0)
+            {
+                Console.WriteLine(
+                    "Помилка: введіть невід'ємне число, напр. 300 або 300.50.");
+                continue;
+            }
+
+            Appointment[] result = clinic.Appointments.GetAll()
+                .Upcoming()
+                .CostAbove(threshold)
+                .ToArray();
+
+            clinic.Appointments.DisplayList(result);
+        }
+        else if (choice == "3")
+        {
+            Patient[] adults = clinic.Patients.GetAll().Adults().ToArray();
+
+            if (adults.Length == 0)
+            {
+                Console.WriteLine("Повнолітніх пацієнтів немає.");
+            }
+            else
+            {
+                for (int i = 0; i < adults.Length; i++)
+                {
+                    Console.WriteLine(adults[i]);
+                }
+            }
+        }
+        else if (choice == "4")
+        {
+            Doctor[] busy = clinic.Doctors.GetAll()
+                .WithAppointments(clinic.Appointments.GetAll())
+                .ToArray();
+
+            if (busy.Length == 0)
+            {
+                Console.WriteLine("Немає лікарів із записами.");
+            }
+            else
+            {
+                for (int i = 0; i < busy.Length; i++)
+                {
+                    Console.WriteLine(busy[i]);
+                }
+            }
+        }
+        else if (choice == "5")
+        {
+            AppointmentFilter filter = new AppointmentFilter();
+
+            Appointment[] result = filter
+                .Add(a => a is UrgentAppointment)
+                .And(a => a.IsUpcoming)
+                .Apply(clinic.Appointments.GetAll())
+                .ToArray();
+
+            clinic.Appointments.DisplayList(result);
+        }
+        else if (choice == "6")
+        {
+            AppointmentFilter filter = new AppointmentFilter();
+
+            Appointment[] result = filter
+                .Add(a => a is UrgentAppointment)
+                .Or(a => a.ScheduledAt < DateTime.Now && !a.IsCancelled && !a.IsPaid)
+                .Apply(clinic.Appointments.GetAll())
+                .ToArray();
+
+            clinic.Appointments.DisplayList(result);
+        }
+        else if (choice == "7")
+        {
+            AppointmentProcessor processor = new AppointmentProcessor()
+                .Combine(
+                    a => Console.WriteLine(a),
+                    a => clinic.Logger.LogInfo($"Перегляд запису #{a.Id}"));
+
+            processor.Execute(clinic.Appointments.GetAll());
+        }
+        else if (choice == "8")
+        {
+            clinic.Pipeline.Reset();
+
+            int count = clinic.Pipeline
+                .Filter(a => !a.IsPaid)
+                .Filter(a => a.IsUpcoming)
+                .Then(a => Console.WriteLine(a))
+                .Execute(clinic.Appointments.GetAll());
+
+            Console.WriteLine($"Оброблено: {count} записів.");
         }
         else if (choice == "0")
         {

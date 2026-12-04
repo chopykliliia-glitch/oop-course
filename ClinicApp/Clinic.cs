@@ -35,6 +35,8 @@ public class Clinic
     public PatientPassportWriter Passport { get; }
     
     public SessionEventTracker Tracker { get; }
+    
+    public AppointmentPipeline Pipeline { get; }
 
     public Clinic(string name)
     {
@@ -75,6 +77,8 @@ public class Clinic
         Passport = new PatientPassportWriter(this);
         
         Tracker = new SessionEventTracker(this);
+        
+        Pipeline = new AppointmentPipeline();
 
         SubscribeEvents();
     }
